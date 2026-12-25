@@ -1,0 +1,9 @@
+image-q 4.0.0, Igor Bezkrovnyi (MIT), https://github.com/ibezkrovnyi/image-quantization
+Lucide icons (ISC / MIT), https://lucide.dev/
+MARD reference colors A-H and M, contributed by Asher to maxcleme/beadcolors (MIT).
+https://github.com/maxcleme/beadcolors/blob/master/raw/mard.csv
+ONNX Runtime Web 1.17.3 (MIT), https://github.com/microsoft/onnxruntime
+U-2-Net (Apache-2.0), Qin et al., https://github.com/xuebinqin/U-2-Net
+ONNX weights distributed in @rmbg/model-u2netp 0.0.1.
+YuNet 2023mar face detector (MIT), Shiqi Yu, distributed by OpenCV Zoo.
+https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet
