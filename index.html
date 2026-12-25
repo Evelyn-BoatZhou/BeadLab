@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>豆绘 · 拼豆创作台</title>
+  <link rel="icon" href="./flower.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="flower.png" width="36" height="36" alt="">豆绘<span>BeadLab</span></div>
+    <nav aria-label="工作区">
+      <button id="studio" class="active" data-icon="LayoutGrid">创作台</button>
+      <button id="examples" data-icon="Images">灵感图库</button>
+      <button id="projects" data-icon="FolderOpen">我的作品</button>
+    </nav>
+    <div class="commands">
+      <button id="save" class="outline" data-icon="Bookmark">保存作品</button>
+      <button id="export" class="primary" data-icon="Download">导出图纸</button>
+    </div>
+  </header>
+  <main>
+    <section id="stage" aria-label="拼豆画布">
+      <div class="viewbar">
+        <button id="rename" title="重命名作品"><span id="title"></span><i data-icon="Pencil"></i></button>
+        <div id="views" class="float segment" aria-label="预览模式">
+          <button data-view="original" data-icon="Image">原图</button>
+          <button data-view="pixel" data-icon="Grid2x2">像素图</button>
+          <button data-view="bead" data-icon="Grip" class="active">拼豆效果</button>
+          <button data-view="chart" data-icon="Grid3x3">色号图纸</button>
+        </div>
+        <button id="fullscreen" class="float icon" data-icon="Maximize" title="专注模式"></button>
+      </div>
+      <div id="viewport"><canvas id="art" aria-label="拼豆预览和编辑区"></canvas></div>
+      <div class="float toolbox" id="tools" role="toolbar" aria-label="画布工具">
+        <button data-tool="move" class="icon active" data-icon="Hand" title="移动画布"></button>
+        <button data-tool="draw" class="icon" data-icon="Pencil" title="画笔"></button>
+        <button data-tool="erase" class="icon" data-icon="Eraser" title="橡皮擦"></button>
+        <button data-tool="pick" class="icon" data-icon="Pipette" title="取色器"></button>
+        <button id="ink" class="icon" title="选择画笔颜色"><span></span></button>
+        <div class="sep"></div>
+        <button id="undo" class="icon" data-icon="Undo2" title="撤销" disabled></button>
+        <button id="redo" class="icon" data-icon="Redo2" title="重做" disabled></button>
+      </div>
+      <div id="status"><i data-icon="Grid2x2"></i><span id="dims"></span><b></b><span id="amount"></span></div>
+      <div class="float zoom">
+        <button class="icon" id="out" data-icon="Minus" title="缩小"></button>
+        <button id="pct" title="恢复原始比例">100%</button>
+        <button class="icon" id="in" data-icon="Plus" title="放大"></button>
+        <div class="sep"></div>
+        <button class="icon" id="fit" data-icon="Scan" title="适应画布"></button>
+      </div>
+      <div class="drop" id="drop" hidden><i data-icon="ImagePlus"></i>松开后导入图片</div>
+      <div id="loading" hidden role="status"><i data-icon="LoaderCircle"></i><span>正在提取主体…</span></div>
+      <div id="hover" hidden></div>
+    </section>
+    <aside>
+      <section class="source">
+        <h2>原始图片</h2>
+        <div class="source-row">
+          <img id="thumb" alt="原图缩略图">
+          <div class="meta"><strong id="filename"></strong><small id="resolution"></small></div>
+          <button class="outline" id="upload" data-icon="Upload">上传图片</button>
+          <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif" hidden>
+        </div>
+      </section>
+      <section class="settings">
+        <div class="heading"><h2>转换设置</h2><button id="reset" class="muted" data-icon="RotateCcw">重置</button></div>
+        <div id="framing" aria-label="照片取景">
+          <button data-frame="full">原构图</button><button data-frame="subject">AI 主体</button><button data-frame="portrait">人像特写</button>
+        </div>
+        <div id="presets" aria-label="照片规格" hidden>
+          <button data-size="58" data-limit="16">省豆<small>58 格 · 16 色</small></button>
+          <button data-size="88" data-limit="22">均衡<small>88 格 · 22 色</small></button>
+          <button data-size="120" data-limit="28">高清<small>120 格 · 28 色</small></button>
+        </div>
+        <div class="slider"><label for="size">图纸尺寸</label><output id="sizeText" for="size"></output>
+          <input id="size" type="range" min="16" max="160" step="1" value="48" aria-label="图纸长边格数"></div>
+        <div class="slider"><label for="colors">颜色上限</label><output id="colorText" for="colors"></output>
+          <input id="colors" type="range" min="2" max="48" value="16"></div>
+        <div class="row"><label for="palette">拼豆色卡</label><div class="select">
+          <span class="dots"><b></b><b></b><b></b><b></b></span>
+          <select id="palette"><option value="full">MARD 221 色</option><option value="basic">MARD 精选 48 色</option><option value="gray">MARD 灰阶 8 色</option></select><i data-icon="ChevronDown"></i>
+        </div></div>
+        <label class="row switch"><span><i data-icon="Sparkles"></i>AI 智能抠图</span><input type="checkbox" id="cut"></label>
+        <label class="row switch"><span>去除杂点</span><input type="checkbox" id="smooth" checked></label>
+      </section>
+      <section class="materials">
+        <div class="heading"><h2>用豆清单</h2><span id="total"></span></div>
+        <div id="list"></div>
+      </section>
+    </aside>
+  </main>
+  <dialog id="dialog" aria-labelledby="modalTitle">
+    <div class="heading"><h2 id="modalTitle"></h2><button id="close" class="icon" data-icon="X" title="关闭"></button></div>
+    <div id="body"></div>
+  </dialog>
+  <div id="toast" hidden role="status"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
