@@ -54,7 +54,7 @@ function updateHistory(){
 }
 function restore(from,to){
   if(!from.length)return;
-  job++;$('loading').hidden=true;sliding=false;
+  startJob();sliding=false;
   to.push(snapshot());({settings,grid}=from.pop());
   dirty=true;syncSettings();updateHistory();refresh();
 }
@@ -161,33 +161,53 @@ function readImage(blob){
     image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('decode'))};image.src=url;
   });
 }
-function busy(text){$('loading').lastElementChild.textContent=text;$('loading').hidden=false;}
+let waitTimer;
+const skip=button('跳过',()=>stopWaiting(false));
+$('loading').append(skip);
+function finishWaiting(){
+  clearTimeout(waitTimer);$('loading').hidden=true;
+}
+function startJob(){finishWaiting();return ++job;}
+function stopWaiting(timedOut=false){
+  if($('loading').hidden)return;
+  startJob();syncSettings();
+  if(timedOut)message('AI 加载较慢，已保留当前图纸，可稍后重试');
+}
+function busy(text){
+  $('loading').querySelector('span').textContent=text;$('loading').hidden=false;
+  clearTimeout(waitTimer);waitTimer=setTimeout(()=>stopWaiting(true),45000);
+}
+async function enhancePhoto(ticket,image,prefs){
+  busy('图纸已生成，AI 正在分析…');
+  try{
+    // Let the full-frame preview paint before starting the optional AI work.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    if(ticket!==job)return;
+    const face=await detectFace(image);if(ticket!==job||!face)return;
+    busy('图纸已生成，AI 正在提取人像…');
+    const mask=await isolate(image);if(ticket!==job)return;
+    const alpha=mask.getContext('2d').getImageData(Math.floor(face.x),Math.floor(face.y),1,1).data[3];
+    const next={...prefs,face};
+    if(alpha>120)Object.assign(next,{frame:'subject',cut:true,rect:subjectRect(mask),size:120,limit:28});
+    const pattern=convert(next.cut?mask:image,next);
+    if(!pattern.cells.some(Boolean))return;
+    cutout=mask;grid=pattern;settings=next;initialSettings={...next};
+    syncSettings();refresh();
+  }catch{
+    if(ticket===job)message('AI 暂不可用，已保留原构图图纸');
+  }finally{if(ticket===job)finishWaiting();}
+}
 async function openImage(blob,fileName,saved){
-  const ticket=++job;$('loading').hidden=true;
+  const ticket=startJob();
   try{
     if(!blob.size||blob.size>32*1024*1024){message('请选择不超过 32 MB 的图片');return;}
     const image=await readImage(blob);if(ticket!==job)return;
     const [w,h]=dimensions(image,Math.min(2400,Math.max(image.width,image.height)));
     const normalized=newCanvas(w,h);normalized.getContext('2d').drawImage(image,0,0,w,h);
-    const prefs={...defaults,...saved?.settings};let mask=null;
-    if(!saved&&isPhoto(normalized)){
-      Object.assign(prefs,{size:104,limit:24,photo:true});
-      busy('正在分析照片…');
-      try{
-        prefs.face=await detectFace(normalized);if(ticket!==job)return;
-        if(prefs.face){
-          busy('正在提取人像…');
-          mask=await isolate(normalized);if(ticket!==job)return;
-          const rect=subjectRect(mask),f=prefs.face;
-          // Keep the full photograph if the segmentation missed the detected face.
-          const alpha=mask.getContext('2d').getImageData(Math.floor(f.x),Math.floor(f.y),1,1).data[3];
-          if(alpha>120)Object.assign(prefs,{frame:'subject',cut:true,rect,size:120,limit:28});
-        }
-      }catch{if(ticket!==job)return;message('未能自动取景，已按原构图转换');}
-    }
-    if(ticket!==job)return;
-    const pattern=saved?.grid||convert(prefs.cut?mask:normalized,prefs);
-    original=normalized;source=blob;cutout=mask;settings=prefs;grid=pattern;
+    const prefs={...defaults,...saved?.settings};
+    if(!saved&&isPhoto(normalized))Object.assign(prefs,{size:104,limit:24,photo:true});
+    const pattern=saved?.grid||convert(normalized,prefs);
+    original=normalized;source=blob;cutout=null;settings=prefs;grid=pattern;
     initialSettings=saved?.initialSettings||(!saved?{...prefs}:{...defaults,photo:prefs.photo,face:prefs.face});
     projectId=saved?.id;name=saved?.name||fileName.replace(/\.[^.]*$/,'').slice(0,40)||'未命名作品';
     $('title').textContent=name;$('filename').textContent=fileName;$('filename').title=fileName;
@@ -195,13 +215,19 @@ async function openImage(blob,fileName,saved){
     const thumb=newCanvas(...dimensions(normalized,140));thumb.getContext('2d').drawImage(normalized,0,0,thumb.width,thumb.height);
     $('thumb').src=thumb.toDataURL();
     history=[];future=[];sliding=false;dirty=false;tool='move';view=prefs.photo?'pixel':'bead';ink=palettes[prefs.palette].includes('F2')?'F2':'H7';
-    updateHistory();syncSettings();fit();refresh();closeModal();
-  }catch(error){console.error(error);message('无法读取这张图片，请换用 PNG、JPEG 或 WebP 格式');}
-  finally{if(ticket===job)$('loading').hidden=true;}
+    updateHistory();syncSettings();fit();refresh();closeModal();$('startup')?.remove();
+    if(prefs.photo&&!saved)enhancePhoto(ticket,normalized,prefs);
+  }catch(error){if(ticket===job){console.error(error);message('无法读取这张图片，请换用 PNG、JPEG 或 WebP 格式');}}
 }
 async function sample([id,title]){
-  try{const res=await fetch('./'+id+'.png');await openImage(await res.blob(),title+'.png');}
-  catch{message('示例图片加载失败');}
+  const ticket=startJob();
+  try{
+    const res=await fetch('./'+id+'.png');if(!res.ok)throw new Error('SAMPLE_LOAD');
+    const blob=await res.blob();if(ticket===job)await openImage(blob,title+'.png');
+  }catch{if(ticket===job){
+    if($('startup'))$('startup').textContent='示例加载失败，请直接上传图片';
+    else message('示例加载失败，仍可上传自己的图片');
+  }}
 }
 function importFile(file){
   if(!file)return;
@@ -217,7 +243,7 @@ document.onpaste=e=>{if(!$('dialog').open&&e.clipboardData.files.length)importFi
 
 async function change(next,group=false){
   if(!original)return;
-  const ticket=++job;
+  const ticket=startJob();
   next.limit=Math.min(next.limit,palettes[next.palette].length);
   try{
     if(next.frame==='portrait'&&!next.face){
@@ -243,7 +269,7 @@ async function change(next,group=false){
   }catch(error){
     if(ticket!==job)return;
     console.error(error);syncSettings();message(error.message==='NO_SUBJECT'?'未识别到明显主体，已保留原图':'转换失败，请重试');
-  }finally{if(ticket===job)$('loading').hidden=true;}
+  }finally{if(ticket===job)finishWaiting();}
 }
 for(const [id,key] of [['size','size'],['colors','limit']]){
   $(id).oninput=e=>change({...settings,[key]:+e.target.value},true);
@@ -252,7 +278,7 @@ for(const [id,key] of [['size','size'],['colors','limit']]){
 for(const id of ['palette','smooth','cut'])$(id).onchange=e=>change({...settings,[id]:id==='palette'?e.target.value:e.target.checked});
 all('[data-frame]').forEach(btn=>btn.onclick=()=>{
   const frame=btn.dataset.frame;
-  if(frame===settings.frame)return;
+  if(frame===settings.frame){stopWaiting();return;}
   change({...settings,frame,rect:null,cut:frame==='subject'||(frame==='portrait'&&settings.cut),photo:settings.photo||frame==='portrait'});
 });
 all('[data-size]').forEach(btn=>btn.onclick=()=>{
@@ -277,7 +303,7 @@ function drawTo(cell){
   for(let step=0;step<=steps;step++){
     const i=Math.round(from.row+step*dy/steps)*grid.w+Math.round(from.col+step*dx/steps);
     if(grid.cells[i]===id)continue;
-    if(!stroke){remember();stroke=true;}
+    if(!stroke){stopWaiting();remember();stroke=true;}
     grid.cells[i]=id;
   }
   lastCell=cell;if(stroke)requestPaint();
@@ -347,6 +373,7 @@ function replaceProject(action){
 }
 function naming(save){
   if(!grid)return;
+  if(save)stopWaiting();
   const panel=modal(save?'保存作品':'重命名作品'),form=element('form'),field=element('input',null,'field');
   field.setAttribute('aria-label','作品名称');field.maxLength=40;field.value=name;field.required=true;
   const buttons=element('div',null,'form'),submit=element('button',save?'保存':'确定','primary');
@@ -401,6 +428,7 @@ function download(blob,fileName){
 }
 $('export').onclick=()=>{
   if(!grid||!grid.cells.some(Boolean)){message('画布中还没有拼豆');return;}
+  stopWaiting();
   const panel=modal('导出作品'),list=element('div',null,'options');
   const choices=[['Grid3x3','色号图纸','PNG',()=>sheet(grid,name)],['FileImage','拼豆效果图','PNG',()=>beads(grid)],['Grid2x2','纯色像素图','PNG',()=>pixels(grid,Math.floor(2400/Math.max(grid.w,grid.h)))],['FileSpreadsheet','用豆清单','CSV']];
   for(const [glyph,label,ext,render] of choices){

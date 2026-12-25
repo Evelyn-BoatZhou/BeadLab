@@ -5,7 +5,14 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>豆绘 · 拼豆创作台</title>
   <link rel="icon" href="./flower.png">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=2">
+  <link rel="modulepreload" href="./app.js?v=2">
+  <link rel="modulepreload" href="./convert.js">
+  <link rel="modulepreload" href="./render.js">
+  <link rel="modulepreload" href="./vendor/icons.js">
+  <link rel="modulepreload" href="./vendor/mard.js">
+  <link rel="modulepreload" href="./vendor/image-q.mjs">
+  <link rel="preload" href="./berry.png" as="fetch" crossorigin>
 </head>
 <body>
   <header>
@@ -33,6 +40,7 @@
         <button id="fullscreen" class="float icon" data-icon="Maximize" title="专注模式"></button>
       </div>
       <div id="viewport"><canvas id="art" aria-label="拼豆预览和编辑区"></canvas></div>
+      <div id="startup" role="status">正在加载创作台…</div>
       <div class="float toolbox" id="tools" role="toolbar" aria-label="画布工具">
         <button data-tool="move" class="icon active" data-icon="Hand" title="移动画布"></button>
         <button data-tool="draw" class="icon" data-icon="Pencil" title="画笔"></button>
@@ -52,7 +60,6 @@
         <button class="icon" id="fit" data-icon="Scan" title="适应画布"></button>
       </div>
       <div class="drop" id="drop" hidden><i data-icon="ImagePlus"></i>松开后导入图片</div>
-      <div id="loading" hidden role="status"><i data-icon="LoaderCircle"></i><span>正在提取主体…</span></div>
       <div id="hover" hidden></div>
     </section>
     <aside>
@@ -64,6 +71,7 @@
           <button class="outline" id="upload" data-icon="Upload">上传图片</button>
           <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif" hidden>
         </div>
+        <div id="loading" hidden role="status"><i data-icon="LoaderCircle"></i><span>正在提取主体…</span></div>
       </section>
       <section class="settings">
         <div class="heading"><h2>转换设置</h2><button id="reset" class="muted" data-icon="RotateCcw">重置</button></div>
@@ -97,6 +105,15 @@
     <div id="body"></div>
   </dialog>
   <div id="toast" hidden role="status"></div>
-  <script type="module" src="app.js"></script>
+  <script>
+    const startup=document.getElementById('startup');
+    const slowStart=setTimeout(()=>{startup.textContent='加载较慢，请尝试切换网络后刷新';},8000);
+    import('./app.js?v=2').then(()=>{
+      clearTimeout(slowStart);
+      startup.textContent='正在载入示例，也可以直接上传图片';
+    }).catch(()=>{
+      clearTimeout(slowStart);startup.textContent='创作台加载失败，请检查网络后刷新';
+    });
+  </script>
 </body>
 </html>
