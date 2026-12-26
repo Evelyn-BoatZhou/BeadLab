@@ -246,6 +246,46 @@ async function loadModel(file){
   return models.get(file);
 }
 
+// U²-Net's fused mask can miss clothing even when intermediate scales agree.
+// Grow only from confident foreground, without accepting isolated background.
+function subjectAlpha(result,names,n){
+  const main=result[names[0]].data;
+  let low=1,high=0;
+  for(const v of main){low=Math.min(low,v);high=Math.max(high,v);}
+  if(high-low<.02)throw new Error('NO_SUBJECT');
+  const alpha=new Uint8ClampedArray(n*n);
+  const [detail,mid,coarse]=names.slice(2,5).map(name=>result[name].data);
+  const valid=coarse&&[detail,mid,coarse].every(map=>map.length===main.length);
+  const pending=new Uint8Array(n*n),queue=new Int32Array(n*n);
+  let end=0;
+  for(let i=0;i<main.length;i++){
+    const p=(main[i]-low)/(high-low);
+    alpha[i]=255*(p-.25)*2;
+    if(!valid)continue;
+    if(p>=.5){
+      queue[end++]=i;
+      alpha[i]=Math.max(alpha[i],255*(p-.16)*3);
+    }else if(p>=.128){
+      // Require some primary evidence even when the coarse map is strong.
+      const support=.2*detail[i]+.5*mid[i]+.3*coarse[i];
+      const score=Math.max(p,Math.min(2.5*p,.38*p+.62*support));
+      if(score>=.32)pending[i]=Math.min(255,Math.round(255*(score-.16)*3));
+    }
+  }
+  function attach(i){
+    if(!pending[i])return;
+    alpha[i]=pending[i];pending[i]=0;queue[end++]=i;
+  }
+  for(let i=0;i<end;i++){
+    const k=queue[i];
+    if(k%n)attach(k-1);
+    if(k%n<n-1)attach(k+1);
+    if(k>=n)attach(k-n);
+    if(k+n<main.length)attach(k+n);
+  }
+  return alpha;
+}
+
 export async function isolate(image){
   const net=await loadModel('u2netp.onnx'), n=320, area=n*n;
   const mask=newCanvas(n,n),ctx=mask.getContext('2d');
@@ -254,11 +294,8 @@ export async function isolate(image){
   const mean=[.485,.456,.406],dev=[.229,.224,.225];
   for(let i=0;i<area;i++)for(let c=0;c<3;c++) input[c*area+i]=(frame.data[i*4+c]/255-mean[c])/dev[c];
   const result=await net.run({[net.inputNames[0]]:new ort.Tensor('float32',input,[1,3,n,n])});
-  const alpha=result[net.outputNames[0]].data;
-  let low=1,high=0;
-  for(const val of alpha){low=Math.min(val,low);high=Math.max(val,high);}
-  if(high-low<.02)throw new Error('NO_SUBJECT');
-  for(let i=0;i<area;i++)frame.data[4*i+3]=255*((alpha[i]-low)/(high-low)-.25)*2;
+  const alpha=subjectAlpha(result,net.outputNames,n);
+  for(let i=0;i<area;i++)frame.data[4*i+3]=alpha[i];
   ctx.putImageData(frame,0,0);
   const out=newCanvas(image.width,image.height),dest=out.getContext('2d');
   dest.drawImage(image,0,0);dest.globalCompositeOperation='destination-in';dest.drawImage(mask,0,0,out.width,out.height);
